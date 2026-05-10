@@ -1,56 +1,49 @@
-import 'question.dart';
+import 'package:code_route_flutter/models/test_question.dart';
 
 class TestSession {
   final String id;
-  final String permisType;
-  final List<Question> questions;
-  final Map<String, String> reponses;
-  final int? score;
-  final DateTime startedAt;
-  final DateTime? finishedAt;
+  final DateTime startTime;
+  final List<TestQuestion> questions;
+  final Map<int, bool> answers;
+  int currentQuestionIndex;
+  int score;
 
   TestSession({
     required this.id,
-    required this.permisType,
+    required this.startTime,
     required this.questions,
-    this.reponses = const {},
-    this.score,
-    DateTime? startedAt,
-    this.finishedAt,
-  }) : startedAt = startedAt ?? DateTime.now();
+    this.currentQuestionIndex = 0,
+    this.score = 0,
+    Map<int, bool>? answers,
+  }) : answers = answers ?? {};
 
-  int get totalQuestions => questions.length;
-  int get nombreReponses => reponses.length;
-  bool get isTermine => finishedAt != null;
-  bool get isReussi => score != null && score! >= 35;
-
-  int calculerScore() {
-    int bonnes = 0;
-    for (var q in questions) {
-      if (reponses[q.id] != null && q.estCorrect(reponses[q.id]!)) bonnes++;
+  bool answerQuestion(int questionId, bool isCorrect) {
+    answers[questionId] = isCorrect;
+    if (isCorrect) {
+      score++;
     }
-    return bonnes;
+    return isCorrect;
   }
 
-  TestSession ajouterReponse(String questionId, String lettre) {
-    final newReponses = Map<String, String>.from(reponses);
-    newReponses[questionId] = lettre;
-    return copyWith(reponses: newReponses);
+  void nextQuestion() {
+    if (currentQuestionIndex < questions.length - 1) {
+      currentQuestionIndex++;
+    }
   }
 
-  TestSession terminer() => copyWith(score: calculerScore(), finishedAt: DateTime.now());
+  bool isCompleted() {
+    return currentQuestionIndex >= questions.length - 1;
+  }
 
-  TestSession copyWith({
-    String? id, String? permisType, List<Question>? questions,
-    Map<String, String>? reponses, int? score,
-    DateTime? startedAt, DateTime? finishedAt,
-  }) => TestSession(
-    id: id ?? this.id,
-    permisType: permisType ?? this.permisType,
-    questions: questions ?? this.questions,
-    reponses: reponses ?? this.reponses,
-    score: score ?? this.score,
-    startedAt: startedAt ?? this.startedAt,
-    finishedAt: finishedAt ?? this.finishedAt,
-  );
+  double getPercentage() {
+    return (score / questions.length) * 100;
+  }
+
+  bool hasPassed() {
+    return score >= 35; // 35/40 pour réussir
+  }
+
+  TestQuestion getCurrentQuestion() {
+    return questions[currentQuestionIndex];
+  }
 }

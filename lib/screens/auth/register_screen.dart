@@ -1,97 +1,308 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_gradients.dart';
-import '../../core/utils/responsive_utils.dart';
-import '../../widgets/buttons/custom_button.dart';
-import '../../widgets/cards/custom_card.dart';
-import '../../widgets/inputs/custom_input.dart';
-import '../../providers/auth_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:code_route_flutter/core/constants/app_colors.dart';
+import 'package:code_route_flutter/screens/home/main_navigation.dart';
+import 'package:code_route_flutter/services/firebase/auth_service.dart';
+import 'package:code_route_flutter/services/firebase/firestore_service.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({Key? key}) : super(key: key);
+
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
-  final _nomCtrl = TextEditingController();
-  final _prenomCtrl = TextEditingController();
-  final _emailCtrl = TextEditingController();
-  final _passCtrl = TextEditingController();
-  final _confirmCtrl = TextEditingController();
-  Map<String, String?> _errors = {};
+  final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _isLoading = false;
+  bool _obscurePassword = true;
+  final _authService = AuthService();
+  final _firestoreService = FirestoreService();
 
   @override
   void dispose() {
-    _nomCtrl.dispose(); _prenomCtrl.dispose(); _emailCtrl.dispose();
-    _passCtrl.dispose(); _confirmCtrl.dispose(); super.dispose();
+    _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
   }
 
-  bool _validate() {
-    _errors = {};
-    if (_nomCtrl.text.isEmpty) _errors['nom'] = 'Requis';
-    if (_prenomCtrl.text.isEmpty) _errors['prenom'] = 'Requis';
-    if (!_emailCtrl.text.contains('@')) _errors['email'] = 'Email invalide';
-    if (_passCtrl.text.length < 6) _errors['pass'] = 'Minimum 6 caractères';
-    if (_passCtrl.text != _confirmCtrl.text) _errors['confirm'] = 'Mots de passe différents';
-    setState(() {});
-    return _errors.isEmpty;
+  Future<void> _register() async {
+    if (_nameController.text.isEmpty || _emailController.text.isEmpty || _passwordController.text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Veuillez remplir tous les champs'),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    
+    try {
+      final result = await _authService.register(_emailController.text, _passwordController.text);
+
+      if (result != null && result.user != null) {
+        // Création du profil Firestore
+        await _firestoreService.createUserProfile(result.user!.uid, {
+          'name': _nameController.text,
+          'email': _emailController.text,
+          'xp': 0,
+          'level': 1,
+          'createdAt': DateTime.now().toIso8601String(),
+        });
+
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool('isLoggedIn', true);
+        await prefs.setBool('isGuest', false);
+        await prefs.setString('userName', _nameController.text);
+        await prefs.setString('user_name', _nameController.text);
+        await prefs.setString('userEmail', _emailController.text);
+        await prefs.setString('user_email', _emailController.text);
+
+        if (mounted) {
+          Navigator.of(context).pushReplacement(
+            PageRouteBuilder(
+              pageBuilder: (context, animation, secondaryAnimation) => const MainNavigation(),
+              transitionsBuilder: (context, animation, secondaryAnimation, child) {
+                return FadeTransition(opacity: animation, child: child);
+              },
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString()),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final auth = Provider.of<AuthProvider>(context);
-    final isDesktop = ResponsiveUtils.isDesktop(context);
-
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(gradient: AppGradients.background),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [AppColors.backgroundDark, const Color(0xFF1E1B4B)],
+          ),
+        ),
         child: SafeArea(
-          child: Column(children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Align(alignment: Alignment.centerLeft,
-                child: IconButton(icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary), onPressed: () => Navigator.pop(context))),
-            ),
-            Expanded(child: SingleChildScrollView(
-              padding: EdgeInsets.symmetric(horizontal: ResponsiveUtils.getPadding(context)),
-              child: Center(child: Container(
-                constraints: BoxConstraints(maxWidth: isDesktop ? 500 : double.infinity),
-                child: Column(children: [
-                  const Text('Créer un compte',
-                    style: TextStyle(fontSize: 36, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
-                    textAlign: TextAlign.center),
-                  const SizedBox(height: 8),
-                  const Text('Commencez votre apprentissage gratuitement',
-                    style: TextStyle(fontSize: 16, color: AppColors.textSecondary),
-                    textAlign: TextAlign.center),
-                  const SizedBox(height: 32),
-                  CustomCard(child: Column(children: [
-                    CustomInput(label: 'Nom', placeholder: 'Votre nom', controller: _nomCtrl, errorText: _errors['nom'], prefixIcon: const Icon(Icons.person, color: AppColors.textMuted)),
-                    CustomInput(label: 'Prénom', placeholder: 'Votre prénom', controller: _prenomCtrl, errorText: _errors['prenom'], prefixIcon: const Icon(Icons.person, color: AppColors.textMuted)),
-                    CustomInput(label: 'Email', placeholder: 'exemple@email.com', controller: _emailCtrl, keyboardType: TextInputType.emailAddress, errorText: _errors['email'], prefixIcon: const Icon(Icons.mail, color: AppColors.textMuted)),
-                    CustomInput(label: 'Mot de passe', placeholder: '••••••••', controller: _passCtrl, obscureText: true, errorText: _errors['pass'], prefixIcon: const Icon(Icons.lock, color: AppColors.textMuted)),
-                    CustomInput(label: 'Confirmer', placeholder: '••••••••', controller: _confirmCtrl, obscureText: true, errorText: _errors['confirm'], prefixIcon: const Icon(Icons.lock, color: AppColors.textMuted)),
-                    CustomButton(
-                      title: 'Créer mon compte', loading: auth.isLoading, width: double.infinity,
-                      onPressed: () async {
-                        if (!_validate()) return;
-                        final ok = await auth.register({'nom': _nomCtrl.text, 'prenom': _prenomCtrl.text, 'email': _emailCtrl.text, 'password': _passCtrl.text});
-                        if (ok && mounted) Navigator.pushReplacementNamed(context, '/home');
-                      },
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 80,
+                    height: 80,
+                    decoration: BoxDecoration(
+                      gradient: AppColors.accentGradient,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.accentCyan.withOpacity(0.4),
+                          blurRadius: 20,
+                          spreadRadius: 3,
+                        ),
+                      ],
                     ),
-                  ])),
+                    child: const Center(
+                      child: Text('🚗', style: TextStyle(fontSize: 40)),
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+                  const Text(
+                    'Créer un compte',
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Commencez votre apprentissage',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+                  
+                  // Nom
+                  Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.cardBackground.withOpacity(0.5),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppColors.accentCyan.withOpacity(0.3),
+                        width: 1,
+                      ),
+                    ),
+                    child: TextField(
+                      controller: _nameController,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: InputDecoration(
+                        hintText: 'Nom complet',
+                        hintStyle: TextStyle(color: AppColors.textMuted),
+                        prefixIcon: const Icon(Icons.person_outline, color: AppColors.accentCyan, size: 20),
+                        border: InputBorder.none,
+                        contentPadding: const EdgeInsets.all(16),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  
+                  // Email
+                  Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.cardBackground.withOpacity(0.5),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppColors.accentCyan.withOpacity(0.3),
+                        width: 1,
+                      ),
+                    ),
+                    child: TextField(
+                      controller: _emailController,
+                      style: const TextStyle(color: Colors.white),
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: InputDecoration(
+                        hintText: 'Email',
+                        hintStyle: TextStyle(color: AppColors.textMuted),
+                        prefixIcon: const Icon(Icons.email_outlined, color: AppColors.accentCyan, size: 20),
+                        border: InputBorder.none,
+                        contentPadding: const EdgeInsets.all(16),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  
+                  // Password
+                  Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.cardBackground.withOpacity(0.5),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppColors.accentCyan.withOpacity(0.3),
+                        width: 1,
+                      ),
+                    ),
+                    child: TextField(
+                      controller: _passwordController,
+                      style: const TextStyle(color: Colors.white),
+                      obscureText: _obscurePassword,
+                      decoration: InputDecoration(
+                        hintText: 'Mot de passe',
+                        hintStyle: TextStyle(color: AppColors.textMuted),
+                        prefixIcon: const Icon(Icons.lock_outline, color: AppColors.accentCyan, size: 20),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                            color: AppColors.textMuted,
+                            size: 20,
+                          ),
+                          onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                        ),
+                        border: InputBorder.none,
+                        contentPadding: const EdgeInsets.all(16),
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 24),
-                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    const Text('Déjà un compte ? ', style: TextStyle(color: AppColors.textSecondary, fontSize: 16)),
-                    TextButton(onPressed: () => Navigator.pop(context),
-                      child: const Text('Se connecter', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700, fontSize: 16))),
-                  ]),
-                ]),
-              )),
-            )),
-          ]),
+                  
+                  // Bouton Register
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton(
+                      onPressed: _isLoading ? null : _register,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        shadowColor: Colors.transparent,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        padding: EdgeInsets.zero,
+                      ),
+                      child: Ink(
+                        decoration: BoxDecoration(
+                          gradient: AppColors.accentGradient,
+                          borderRadius: BorderRadius.circular(14),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.accentCyan.withOpacity(0.4),
+                              blurRadius: 15,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: Container(
+                          alignment: Alignment.center,
+                          child: _isLoading
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                )
+                              : const Text(
+                                  'S\'inscrire',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  
+                  // Lien vers Login
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'Déjà un compte ? ',
+                        style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                      ),
+                      GestureDetector(
+                        onTap: () => Navigator.pop(context),
+                        child: ShaderMask(
+                          shaderCallback: (bounds) => AppColors.accentGradient.createShader(bounds),
+                          child: const Text(
+                            'Se connecter',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

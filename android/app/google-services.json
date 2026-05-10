@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "111674063382",
+    "project_id": "code-de-la-route-82cb8",
+    "storage_bucket": "code-de-la-route-82cb8.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:111674063382:android:07e11a56171ca4d2981337",
+        "android_client_info": {
+          "package_name": "com.example.code_route_flutter"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "111674063382-qfbf676u24kduq4rj0vug36p4a0u2kmv.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.code_route_flutter",
+            "certificate_hash": "4e5ba7d1548dd2c88159da01fb8593e9e766d8ad"
+          }
+        },
+        {
+          "client_id": "111674063382-7hfjkivh8294sel34cjl7fvs1c60eh7p.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCFl7A7O-9sZr5wD78eylydkuEiDm7uaKM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "111674063382-7hfjkivh8294sel34cjl7fvs1c60eh7p.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

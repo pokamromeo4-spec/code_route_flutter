@@ -1,128 +1,112 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'core/theme/app_colors.dart';
-import 'providers/auth_provider.dart';
-import 'screens/auth/login_screen.dart';
-import 'screens/auth/register_screen.dart';
-import 'screens/home/dashboard_screen.dart';
-import 'screens/test/test_screen.dart';
-import 'screens/profile/profile_screen.dart';
+import 'package:code_route_flutter/core/providers/localization_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:code_route_flutter/screens/auth/splash_screen.dart';
+import 'package:code_route_flutter/screens/auth/login_screen.dart';
+import 'package:code_route_flutter/screens/auth/demo_intro_screen.dart';
+import 'package:code_route_flutter/screens/home/main_navigation.dart';
 
-void main() {
-  runApp(const CodeRouteApp());
+import 'package:flutter/foundation.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await Firebase.initializeApp(
+      options: kIsWeb 
+        ? const FirebaseOptions(
+            apiKey: "dummy_api_key_for_web_testing_only",
+            appId: "1:1234567890:web:dummy",
+            messagingSenderId: "1234567890",
+            projectId: "dummy-project-for-ui-test",
+          ) 
+        : null,
+    );
+  } catch (e) {
+    debugPrint("Firebase initialization error: " + e.toString());
+  }
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+    ),
+  );
+  runApp(
+    ChangeNotifierProvider(
+      create: (_) => LocalizationProvider(),
+      child: const MyApp(),
+    ),
+  );
 }
 
-class CodeRouteApp extends StatelessWidget {
-  const CodeRouteApp({Key? key}) : super(key: key);
+class MyApp extends StatelessWidget {
+  const MyApp({Key? key}) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
-    return MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => AuthProvider()..checkAuth()),
-      ],
-      child: MaterialApp(
-        title: 'Code de la Route',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          primaryColor: AppColors.primary,
-          scaffoldBackgroundColor: AppColors.bgMain,
-          useMaterial3: true,
-        ),
-        initialRoute: '/',
-        routes: {
-          '/': (context) => const AuthGate(),
-          '/login': (context) => const LoginScreen(),
-          '/register': (context) => const RegisterScreen(),
-          '/home': (context) => const MainNavigator(),
-          '/test': (context) => const TestScreen(),
-        },
+    return MaterialApp(
+      title: 'Code de la Route',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
       ),
+      home: const SplashScreen(),
     );
   }
 }
 
-// Redirige vers Login ou Dashboard selon si connecté
-class AuthGate extends StatelessWidget {
-  const AuthGate({Key? key}) : super(key: key);
+class AuthWrapper extends StatefulWidget {
+  const AuthWrapper({Key? key}) : super(key: key);
+
+  @override
+  State<AuthWrapper> createState() => _AuthWrapperState();
+}
+
+class _AuthWrapperState extends State<AuthWrapper> {
+  bool _isLoggedIn = false;
+  bool _isLoading = true;
+  bool _hasSeenOnboarding = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkLoginStatus();
+  }
+
+  Future<void> _checkLoginStatus() async {
+    await Future.delayed(const Duration(milliseconds: 300));
+    final prefs = await SharedPreferences.getInstance();
+    final bool isGuest = prefs.getBool('isGuest') ?? false;
+    final bool hasSeenOnboarding = prefs.getBool('has_seen_onboarding') ?? false;
+    final bool hasActiveSession = FirebaseAuth.instance.currentUser != null;
+
+    if (!hasActiveSession || isGuest) {
+      await prefs.setBool('isLoggedIn', false);
+    }
+
+    setState(() {
+      _hasSeenOnboarding = hasSeenOnboarding;
+      _isLoggedIn = hasActiveSession && !isGuest;
+      _isLoading = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<AuthProvider>(
-      builder: (context, auth, _) {
-        if (auth.isAuthenticated) return const MainNavigator();
-        return const LoginScreen();
-      },
-    );
+    if (_isLoading) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    
+    if (!_hasSeenOnboarding) {
+      return const DemoIntroScreen();
+    }
+    
+    return _isLoggedIn ? const MainNavigation() : const LoginScreen();
   }
 }
-
-// Navigation principale avec bottom bar
-class MainNavigator extends StatefulWidget {
-  const MainNavigator({Key? key}) : super(key: key);
-
-  @override
-  State<MainNavigator> createState() => _MainNavigatorState();
-}
-
-class _MainNavigatorState extends State<MainNavigator> {
-  int _idx = 0;
-
-  final _screens = const [
-    DashboardScreen(),
-    TestScreen(),
-    ProfileScreen(),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: _screens[_idx],
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: AppColors.bgCard,
-          border: Border(top: BorderSide(color: AppColors.border, width: 1)),
-        ),
-        child: SafeArea(
-          child: SizedBox(
-            height: 70,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _NavItem(icon: Icons.home_rounded, label: 'Accueil', active: _idx == 0, onTap: () => setState(() => _idx = 0)),
-                _NavItem(icon: Icons.assignment_rounded, label: 'Test', active: _idx == 1, onTap: () => setState(() => _idx = 1)),
-                _NavItem(icon: Icons.person_rounded, label: 'Profil', active: _idx == 2, onTap: () => setState(() => _idx = 2)),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NavItem extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-
-  const _NavItem({required this.icon, required this.label, required this.active, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, color: active ? AppColors.primary : AppColors.textMuted, size: 26),
-          const SizedBox(height: 4),
-          Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: active ? AppColors.primary : AppColors.textMuted)),
-        ]),
-      ),
-    );
-  }
-}
-
